@@ -136,26 +136,91 @@
     counters.forEach(function (c) { io.observe(c); });
   } else { counters.forEach(runCounter); }
 
-  // ---- F2: xem lớn chứng chỉ ----
+  // ---- Xem ảnh lớn: chứng chỉ (.dcv-cert) + thư viện ảnh dự án (.image-lightbox-thumb) ----
+  // (Trên web thật do React ImageLightbox chạy; bản HTML tĩnh dùng script này.)
+  var groups = [];
   var certs = $$('.dcv-cert');
-  if (certs.length) {
+  if (certs.length) groups.push(certs);
+  var thumbRows = [];
+  $$('.image-lightbox-thumb').forEach(function (t) {
+    var row = t.closest('.row') || t.parentElement;
+    if (thumbRows.indexOf(row) < 0) thumbRows.push(row);
+  });
+  thumbRows.forEach(function (row) { groups.push($$('.image-lightbox-thumb', row)); });
+  if (groups.length) {
     var lb = document.createElement('div');
     lb.className = 'dm-lightbox';
-    lb.innerHTML = '<button class="dm-lightbox-close" aria-label="Đóng">&times;</button><img class="dm-lb-img" alt="">';
+    lb.innerHTML = '<button class="dm-lightbox-close" aria-label="Đóng">&times;</button>' +
+      '<button class="dm-lb-nav dm-lb-prev" aria-label="Ảnh trước">&#8249;</button>' +
+      '<img class="dm-lb-img" alt="">' +
+      '<button class="dm-lb-nav dm-lb-next" aria-label="Ảnh sau">&#8250;</button>' +
+      '<span class="dm-lb-count"></span>';
     document.body.appendChild(lb);
-    var close = function () { lb.classList.remove('is-open'); };
-    lb.addEventListener('click', function (e) { if (e.target === lb || e.target.classList.contains('dm-lightbox-close')) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-    certs.forEach(function (c) {
-      c.addEventListener('click', function (e) {
-        e.preventDefault();
-        var img = $('.dm-lb-img', lb);
-        img.src = c.getAttribute('href');
-        img.alt = c.querySelector('img').alt;
-        lb.classList.add('is-open');
+    var lbImg = $('.dm-lb-img', lb), lbCount = $('.dm-lb-count', lb);
+    var cur = [], ci = 0;
+    var srcOf = function (el) {
+      var img = el.querySelector('img');
+      return el.getAttribute('href') || (img && img.getAttribute('src')) || '';
+    };
+    var showLb = function (i) {
+      ci = (i + cur.length) % cur.length;
+      var img = cur[ci].querySelector('img');
+      lbImg.src = srcOf(cur[ci]);
+      lbImg.alt = img ? img.alt : '';
+      lbCount.textContent = cur.length > 1 ? (ci + 1) + ' / ' + cur.length : '';
+      lb.classList.toggle('is-single', cur.length < 2);
+    };
+    var close = function () { lb.classList.remove('is-open'); document.body.style.overflow = ''; };
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb || e.target.classList.contains('dm-lightbox-close')) close();
+      else if (e.target.classList.contains('dm-lb-prev')) showLb(ci - 1);
+      else if (e.target.classList.contains('dm-lb-next')) showLb(ci + 1);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!lb.classList.contains('is-open')) return;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowLeft') showLb(ci - 1);
+      else if (e.key === 'ArrowRight') showLb(ci + 1);
+    });
+    groups.forEach(function (items) {
+      items.forEach(function (el, k) {
+        el.addEventListener('click', function (e) {
+          e.preventDefault();
+          cur = items;
+          showLb(k);
+          lb.classList.add('is-open');
+          document.body.style.overflow = 'hidden';
+        });
       });
     });
   }
+
+  // ---- Chi tiết dự án: chuyển tab video ----
+  $$('[role="tablist"]').forEach(function (list) {
+    var tabs = $$('button[data-video]', list);
+    if (tabs.length < 2) return;
+    var player = list.parentElement.nextElementSibling;
+    if (!player) return;
+    var paint = function (active) {
+      tabs.forEach(function (t) {
+        var on = t === active;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.style.color = on ? '#ec1824' : '#64748b';
+        var svg = t.querySelector('svg'); if (svg) svg.style.color = on ? '#ec1824' : '#94a3b8';
+        var bar = t.querySelector('span'); if (bar) bar.style.background = on ? '#ec1824' : 'transparent';
+      });
+    };
+    tabs.forEach(function (t) {
+      t.addEventListener('click', function () {
+        var src = t.getAttribute('data-video');
+        var style = 'position:absolute;top:0;left:0;width:100%;height:100%;border:0';
+        player.innerHTML = t.getAttribute('data-video-kind') === 'file'
+          ? '<video src="' + src + '" controls preload="metadata" style="' + style + '"></video>'
+          : '<iframe src="' + src + '" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="' + style + '"></iframe>';
+        paint(t);
+      });
+    });
+  });
 
   // Link mở kênh YouTube luôn ở tab mới
   $$('a[href="' + YT + '"]').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener'; });
