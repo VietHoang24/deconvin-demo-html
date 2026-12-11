@@ -32,7 +32,10 @@
   $$('.nav-lang-switcher a').forEach(function (a) {
     a.addEventListener('click', function (e) { e.preventDefault(); });
   });
+  // Forms that point at the projects page (header search, projects filter)
+  // really submit, so du-an.html can filter by ?searchKeyword=. Others stay inert.
   $$('form').forEach(function (f) {
+    if (/du-an\.html$/.test(f.getAttribute('action') || '')) return;
     f.addEventListener('submit', function (e) { e.preventDefault(); });
   });
 
@@ -150,10 +153,10 @@
   if (groups.length) {
     var lb = document.createElement('div');
     lb.className = 'dm-lightbox';
-    lb.innerHTML = '<button class="dm-lightbox-close" aria-label="Đóng">&times;</button>' +
-      '<button class="dm-lb-nav dm-lb-prev" aria-label="Ảnh trước">&#8249;</button>' +
+    lb.innerHTML = '<button class="dm-lightbox-close" aria-label="Đóng"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+      '<button class="dm-lb-nav dm-lb-prev" aria-label="Ảnh trước"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>' +
       '<img class="dm-lb-img" alt="">' +
-      '<button class="dm-lb-nav dm-lb-next" aria-label="Ảnh sau">&#8250;</button>' +
+      '<button class="dm-lb-nav dm-lb-next" aria-label="Ảnh sau"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>' +
       '<span class="dm-lb-count"></span>';
     document.body.appendChild(lb);
     var lbImg = $('.dm-lb-img', lb), lbCount = $('.dm-lb-count', lb);
@@ -172,9 +175,9 @@
     };
     var close = function () { lb.classList.remove('is-open'); document.body.style.overflow = ''; };
     lb.addEventListener('click', function (e) {
-      if (e.target === lb || e.target.classList.contains('dm-lightbox-close')) close();
-      else if (e.target.classList.contains('dm-lb-prev')) showLb(ci - 1);
-      else if (e.target.classList.contains('dm-lb-next')) showLb(ci + 1);
+      if (e.target === lb || e.target.closest('.dm-lightbox-close')) close();
+      else if (e.target.closest('.dm-lb-prev')) showLb(ci - 1);
+      else if (e.target.closest('.dm-lb-next')) showLb(ci + 1);
     });
     document.addEventListener('keydown', function (e) {
       if (!lb.classList.contains('is-open')) return;
@@ -221,6 +224,48 @@
       });
     });
   });
+
+  // ---- Tìm kiếm ở header ----
+  // (Trên web thật do React chạy; bản HTML tĩnh dùng script này.)
+  // Nút kính lúp: mở thì đưa con trỏ vào ô nhập, bấm ra ngoài / Esc thì đóng.
+  $$('.dcv-search-pop').forEach(function (d) {
+    d.addEventListener('toggle', function () { if (d.open) { var i = d.querySelector('input'); if (i) i.focus(); } });
+  });
+  function closeSearch(e) {
+    $$('.dcv-search-pop[open]').forEach(function (d) {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !d.contains(e.target)) d.open = false;
+    });
+  }
+  document.addEventListener('click', closeSearch);
+  document.addEventListener('keydown', closeSearch);
+
+  // Trang dự án (du-an.html?searchKeyword=…): lọc thẻ theo từ khoá, không phân
+  // biệt hoa thường và dấu (giống DynamicProjectList.tsx trên web thật).
+  (function () {
+    var cards = $$('[data-search]');
+    var kw = (new URLSearchParams(location.search).get('searchKeyword') || '').trim();
+    if (!cards.length || !kw) return;
+    var norm = function (s) {
+      return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+    };
+    var q = norm(kw), n = 0;
+    cards.forEach(function (c) {
+      var hit = c.getAttribute('data-search').indexOf(q) !== -1;
+      c.style.display = hit ? '' : 'none';
+      if (hit) n++;
+    });
+    $$('.dcv-search-pop input, #header-search input').forEach(function (i) { i.value = kw; });
+    var box = document.createElement('div');
+    box.className = 'dcv-search-summary';
+    var span = document.createElement('span');
+    span.textContent = (n ? 'Kết quả tìm kiếm cho ' : 'Không tìm thấy dự án phù hợp với ') + '\u201c' + kw + '\u201d' + (n ? ' (' + n + ')' : '');
+    var a = document.createElement('a');
+    a.href = 'du-an.html';
+    a.textContent = 'Xem tất cả dự án';
+    box.appendChild(span); box.appendChild(a);
+    var row = cards[0].parentElement;
+    row.parentElement.insertBefore(box, row);
+  })();
 
   // Link mở kênh YouTube luôn ở tab mới
   $$('a[href="' + YT + '"]').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener'; });
